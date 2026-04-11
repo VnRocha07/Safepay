@@ -4,9 +4,9 @@ BASE_URL = "http://127.0.0.1:8000"
 
 class APIClient:
     @staticmethod
-    def login(email, password):
+    def login(cnpj, email, password):
         try:
-            response = requests.post(f"{BASE_URL}/login", json={"email": email, "password": password})
+            response = requests.post(f"{BASE_URL}/login", json={"cnpj": cnpj, "email": email, "password": password})
             if response.status_code == 200:
                 return True, response.json().get("message")
             return False, response.json().get("detail", "Erro desconhecido")
