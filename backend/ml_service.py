@@ -9,7 +9,7 @@ def process_excel(file_bytes_io) -> pd.DataFrame:
         
         df = df.dropna()
         if df.empty:
-            raise ValueError("Documento vazio apos limpezas.")
+            raise ValueError("Documento vazio após limpezas.")
             
         df.columns = [str(c).lower().strip() for c in df.columns]
         

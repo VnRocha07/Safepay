@@ -4,12 +4,36 @@ BASE_URL = "http://127.0.0.1:8000"
 
 class APIClient:
     @staticmethod
-    def login(cnpj, email, password):
+    def register(nome, email, senha, cnpj):
         try:
-            response = requests.post(f"{BASE_URL}/login", json={"cnpj": cnpj, "email": email, "password": password})
+            response = requests.post(f"{BASE_URL}/register", json={"nome": nome, "email": email, "cnpj": cnpj, "senha": senha})
+            if response.status_code == 201:
+                return True, "Conta criada com sucesso!"
+            
+            try:
+                msg = response.json().get("detail", response.text)
+            except:
+                msg = response.text
+                
+            return False, str(msg)
+        except requests.exceptions.ConnectionError:
+            return False, "Erro: Servidor / Backend offline."
+        except Exception as e:
+            return False, f"Falha na conexao: {e}"
+
+    @staticmethod
+    def login(email, password):
+        try:
+            response = requests.post(f"{BASE_URL}/login", json={"email": email, "password": password})
             if response.status_code == 200:
                 return True, response.json().get("message")
-            return False, response.json().get("detail", "Erro desconhecido")
+                
+            try:
+                msg = response.json().get("detail", response.text)
+            except:
+                msg = response.text
+                
+            return False, str(msg)
         except requests.exceptions.ConnectionError:
             return False, "Erro: Servidor / Backend offline. (127.0.0.1:8000)"
         except Exception as e:

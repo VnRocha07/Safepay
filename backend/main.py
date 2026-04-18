@@ -1,13 +1,19 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.responses import StreamingResponse
-from backend.schemas import LoginRequest, LoginResponse
+from backend.schemas import LoginRequest, UserCreate
+from sqlalchemy.orm import Session
+from backend import models
+from backend.database import engine, get_db
 import uvicorn
 from fastapi.middleware.cors import CORSMiddleware
 import io
 import pandas as pd
+import bcrypt
 from backend.ml_service import process_excel
 
-app = FastAPI(title="Safepay Backend MVP")
+models.Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Safepay Backend V2")
 
 app.add_middleware(
     CORSMiddleware,
@@ -17,11 +23,55 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.post("/login", response_model=LoginResponse)
-def login(request: LoginRequest):
-    if request.email == "admin@gmail.com" and request.password == "1234":
-        return LoginResponse(status="success", message="Validado", token="fake-token")
-    raise HTTPException(status_code=401, detail="Credenciais invalidas")
+@app.post("/register", status_code=201)
+def register_user(user: UserCreate, db: Session = Depends(get_db)):
+    try:
+        # Puxa conta do banco se existir (lógica para contornar contas parcialmente quebradas)
+        existing = db.query(models.User).filter((models.User.email == user.email) | (models.User.cnpj == user.cnpj)).first()
+        if existing:
+            if existing.credential:
+                raise HTTPException(status_code=400, detail="E-mail ou CNPJ ja registrado.")
+            else:
+                db.delete(existing)
+                db.commit()
+                
+        # Hash de forma nativa e protegida contra limitação de strings utf-8
+        salt = bcrypt.gensalt()
+        hashed_password = bcrypt.hashpw(user.senha.encode('utf-8'), salt).decode('utf-8')
+        
+        db_user = models.User(nome=user.nome, email=user.email, cnpj=user.cnpj)
+        db.add(db_user)
+        db.flush() # Descarrega pro Postgres pra ele criar o id dele agora
+        
+        db_cred = models.UserCredential(user_id=db_user.id, password_hash=hashed_password)
+        db.add(db_cred)
+        # So commita quando as DUAS TABELAS estiverem criadas com exito, mantendo integridade
+        db.commit() 
+        
+        return {"status": "success", "message": "Conta criada com sucesso!"}
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/login")
+def login(request: LoginRequest, db: Session = Depends(get_db)):
+    db_user = db.query(models.User).filter(models.User.email == request.email).first()
+    if not db_user:
+        raise HTTPException(status_code=401, detail="Usuario nao existe")
+        
+    if not db_user.credential:
+         raise HTTPException(status_code=401, detail="Falha severa na conta! Sem credencial salva.")
+         
+    hashed = db_user.credential.password_hash
+    if not bcrypt.checkpw(request.password.encode('utf-8'), hashed.encode('utf-8')):
+        raise HTTPException(status_code=401, detail="Senha incorreta.")
+        
+    return {"status": "success", "message": f"Bem vindo {db_user.nome}!", "token": "fake-token"}
 
 @app.post("/processamento")
 async def importar_arquivo(file: UploadFile = File(...)):
