@@ -17,6 +17,29 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+def calcular_benford(series: pd.Series):
+    dados = series.dropna().astype(str).str.replace(r'[^0-9]','',regex=True).str.lstrip('0')
+    primeiros_digitos = dados[dados != ''].str[0].astype(int)
+    primeiros_digitos = primeiros_digitos[primeiros_digitos.isin(range(1, 10))]
+
+    if primeiros_digitos.empty:
+        return {"error": "Nenhum dado numerico valido encontrado para analise de Benford."}
+    
+    contagem_real = primeiros_digitos.value_counts(normalize=True).sort_index()
+    resultados = []
+    for d in range(1,10):
+        #formula: P(d) = log10(1+1/d)
+        frequencia_esperada = np.log10(1 + 1/d)
+        frequencia_real = contagem_real.get(d, 0)
+
+        resultados.append({
+            "digito": d,
+            "frequencia_real": round(frequencia_real * 100, 2),
+            "frequencia_esperada": round(frequencia_esperada *100, 2),
+            "desvio": round(abs(frequencia_real - frequencia_esperada) * 100, 2)
+        })
+    return resultados
+
 @app.post("/login", response_model=LoginResponse)
 def login(request: LoginRequest):
     if request.email == "admin@gmail.com" and request.password == "1234":
@@ -33,6 +56,16 @@ async def importar_arquivo(file: UploadFile = File(...)):
         file_io = io.BytesIO(contents)
         
         df_processed = process_excel(file_io)
+        analise_benford = None
+        cols_numericas = df_processed.select_dtypes(include='number').columns
+
+        if not cols_numericas.empty:
+            #PRIORIZA COLUNAS COM NOMES ESPECIFICOS CASO N TENHA PEGA A PRIMEIRA COLUNA NUMERICA
+            coluna_alvo = next((c for c in cols_numericas if "valor" in c.lower()) or "total" in c.lower(), cols_numericas[0])
+            analise_benford = {
+                "coluna_analisada": coluna_alvo,
+                "resultados": calcular_benford(df_processed[coluna_alvo])
+            }        
         data_json = df_processed.to_dict(orient="records")
         return {"status": "success", "data": data_json}
         
