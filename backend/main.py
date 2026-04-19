@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.responses import StreamingResponse
-from backend.schemas import LoginRequest, UserCreate
+from backend.schemas import LoginRequest, UserCreate, UserUpdate
 from sqlalchemy.orm import Session
 from backend import models
 from backend.database import engine, get_db
@@ -26,8 +26,9 @@ app.add_middleware(
 @app.post("/register", status_code=201)
 def register_user(user: UserCreate, db: Session = Depends(get_db)):
     try:
+        email_normalized = user.email.lower().strip()
         # Puxa conta do banco se existir (lógica para contornar contas parcialmente quebradas)
-        existing = db.query(models.User).filter((models.User.email == user.email) | (models.User.cnpj == user.cnpj)).first()
+        existing = db.query(models.User).filter((models.User.email == email_normalized) | (models.User.cnpj == user.cnpj)).first()
         if existing:
             if existing.credential:
                 raise HTTPException(status_code=400, detail="E-mail ou CNPJ ja registrado.")
@@ -39,7 +40,7 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
         salt = bcrypt.gensalt()
         hashed_password = bcrypt.hashpw(user.senha.encode('utf-8'), salt).decode('utf-8')
         
-        db_user = models.User(nome=user.nome, email=user.email, cnpj=user.cnpj)
+        db_user = models.User(nome=user.nome, email=email_normalized, cnpj=user.cnpj)
         db.add(db_user)
         db.flush() # Descarrega pro Postgres pra ele criar o id dele agora
         
@@ -60,18 +61,59 @@ def register_user(user: UserCreate, db: Session = Depends(get_db)):
 
 @app.post("/login")
 def login(request: LoginRequest, db: Session = Depends(get_db)):
-    db_user = db.query(models.User).filter(models.User.email == request.email).first()
+    email_normalized = request.email.lower().strip()
+    db_user = db.query(models.User).filter(models.User.email == email_normalized).first()
+    
+    error_msg = "E-mail ou senha incorretos."
+    
     if not db_user:
-        raise HTTPException(status_code=401, detail="Usuario nao existe")
+        raise HTTPException(status_code=401, detail=error_msg)
         
     if not db_user.credential:
-         raise HTTPException(status_code=401, detail="Falha severa na conta! Sem credencial salva.")
+        raise HTTPException(status_code=401, detail=error_msg)
          
     hashed = db_user.credential.password_hash
     if not bcrypt.checkpw(request.password.encode('utf-8'), hashed.encode('utf-8')):
-        raise HTTPException(status_code=401, detail="Senha incorreta.")
+        raise HTTPException(status_code=401, detail=error_msg)
         
-    return {"status": "success", "message": f"Bem vindo {db_user.nome}!", "token": "fake-token"}
+    return {"status": "success", "message": f"Bem vindo {db_user.nome}!", "token": "fake-token", "email": db_user.email}
+
+@app.get("/profile")
+def get_profile(email: str, db: Session = Depends(get_db)):
+    email_normalized = email.lower().strip()
+    db_user = db.query(models.User).filter(models.User.email == email_normalized).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="Usuario nao encontrado")
+    return {
+        "nome": db_user.nome,
+        "email": db_user.email,
+        "cnpj": db_user.cnpj
+    }
+
+@app.put("/profile")
+def update_profile(update: UserUpdate, db: Session = Depends(get_db)):
+    current_normalized = update.current_email.lower().strip()
+    db_user = db.query(models.User).filter(models.User.email == current_normalized).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="Usuario nao encontrado")
+    
+    # Atualizar email se fornecido e diferente
+    if update.new_email and update.new_email.lower().strip() != db_user.email:
+        new_normalized = update.new_email.lower().strip()
+        exists = db.query(models.User).filter(models.User.email == new_normalized).first()
+        if exists:
+            raise HTTPException(status_code=400, detail="Este e-mail ja esta em uso.")
+        db_user.email = new_normalized
+    
+    # Atualizar senha se fornecida
+    if update.new_password:
+        if not db_user.credential:
+            raise HTTPException(status_code=500, detail="Credencial nao encontrada.")
+        salt = bcrypt.gensalt()
+        db_user.credential.password_hash = bcrypt.hashpw(update.new_password.encode('utf-8'), salt).decode('utf-8')
+    
+    db.commit()
+    return {"status": "success", "message": "Perfil atualizado!", "email": db_user.email}
 
 @app.post("/processamento")
 async def importar_arquivo(file: UploadFile = File(...)):

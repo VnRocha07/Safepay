@@ -3,7 +3,7 @@ name = "safepay"
 version = "0.1.0"
 description = ""
 authors = [
-    {name = "Rochasar",email = "vnrocha@gmail.com"}
+    {name = "Rochasar",email = "vnrocha07@gmail.com"}
 ]
 readme = "README.md"
 requires-python = ">=3.14"
@@ -22,7 +22,8 @@ dependencies = [
     "psycopg2-binary (>=2.9.11,<3.0.0)",
     "passlib (>=1.7.4,<2.0.0)",
     "bcrypt (>=5.0.0,<6.0.0)",
-    "python-dotenv (>=1.2.2,<2.0.0)"
+    "python-dotenv (>=1.2.2,<2.0.0)",
+    "matplotlib (>=3.10.8,<4.0.0)"
 ]
 
 [tool.poetry]

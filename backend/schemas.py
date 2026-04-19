@@ -17,3 +17,8 @@ class UserResponse(UserBase):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+class UserUpdate(BaseModel):
+    current_email: str
+    new_email: str = None
+    new_password: str = None

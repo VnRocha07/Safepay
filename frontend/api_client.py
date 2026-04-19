@@ -26,18 +26,19 @@ class APIClient:
         try:
             response = requests.post(f"{BASE_URL}/login", json={"email": email, "password": password})
             if response.status_code == 200:
-                return True, response.json().get("message")
+                data = response.json()
+                return True, data.get("message"), data.get("email", email)
                 
             try:
                 msg = response.json().get("detail", response.text)
             except:
                 msg = response.text
                 
-            return False, str(msg)
+            return False, str(msg), None
         except requests.exceptions.ConnectionError:
-            return False, "Erro: Servidor / Backend offline. (127.0.0.1:8000)"
+            return False, "Erro: Servidor / Backend offline. (127.0.0.1:8000)", None
         except Exception as e:
-            return False, f"Falha na conexao: {e}"
+            return False, f"Falha na conexao: {e}", None
 
     @staticmethod
     def process_file(file_path):
@@ -68,3 +69,33 @@ class APIClient:
             return False, "Falha na exportacao"
         except Exception as e:
             return False, f"Erro: {e}"
+
+    @staticmethod
+    def get_profile(email):
+        try:
+            response = requests.get(f"{BASE_URL}/profile", params={"email": email})
+            if response.status_code == 200:
+                return True, response.json()
+            return False, response.json().get("detail", "Erro")
+        except Exception as e:
+            return False, str(e)
+
+    @staticmethod
+    def update_profile(current_email, new_email=None, new_password=None):
+        try:
+            payload = {"current_email": current_email}
+            if new_email:
+                payload["new_email"] = new_email
+            if new_password:
+                payload["new_password"] = new_password
+            response = requests.put(f"{BASE_URL}/profile", json=payload)
+            if response.status_code == 200:
+                data = response.json()
+                return True, data.get("message", "OK"), data.get("email", current_email)
+            try:
+                msg = response.json().get("detail", response.text)
+            except:
+                msg = response.text
+            return False, str(msg), None
+        except Exception as e:
+            return False, str(e), None
