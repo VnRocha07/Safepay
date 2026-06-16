@@ -1,5 +1,5 @@
 import customtkinter as ctk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 import os
 from frontend.api_client import APIClient
 
@@ -98,8 +98,54 @@ class DashboardView(ctk.CTkFrame):
         # ---------------------------------------------------------------
         # TABLE AREA
         # ---------------------------------------------------------------
-        self.table_frame = ctk.CTkScrollableFrame(self, fg_color=BG_DARK)
+        self.table_frame = ctk.CTkFrame(self, fg_color=BG_DARK)
         self.table_frame.pack(fill="both", expand=True, padx=16, pady=12)
+
+        # Configurar Estilo do Treeview para combinar com o dark theme
+        style = ttk.Style()
+        style.theme_use("default")
+        style.configure("Treeview",
+                        background=BG_CARD,
+                        foreground=TEXT_WHITE,
+                        rowheight=30,
+                        fieldbackground=BG_CARD,
+                        borderwidth=0,
+                        font=("Segoe UI", 11))
+        style.map('Treeview', background=[('selected', BLUE_HOVER)])
+        
+        style.configure("Treeview.Heading",
+                        background=BG_INPUT,
+                        foreground=BLUE,
+                        font=("Segoe UI Semibold", 11),
+                        borderwidth=1,
+                        relief="flat")
+        style.map("Treeview.Heading", background=[('active', BG_INPUT)])
+
+        # Configurar Treeview e Scrollbars
+        self.tree_scroll_y = ctk.CTkScrollbar(self.table_frame, orientation="vertical")
+        self.tree_scroll_x = ctk.CTkScrollbar(self.table_frame, orientation="horizontal")
+        
+        self.tree = ttk.Treeview(self.table_frame, 
+                                 yscrollcommand=self.tree_scroll_y.set, 
+                                 xscrollcommand=self.tree_scroll_x.set, 
+                                 selectmode="extended")
+        
+        self.tree_scroll_y.configure(command=self.tree.yview)
+        self.tree_scroll_x.configure(command=self.tree.xview)
+
+        # Layout da Treeview e Scrollbars
+        self.tree_scroll_y.pack(side="right", fill="y")
+        self.tree_scroll_x.pack(side="bottom", fill="x")
+        self.tree.pack(side="left", fill="both", expand=True)
+
+        self.tree.tag_configure('anomalyp', foreground=RED)
+        self.tree.tag_configure('normalp', foreground=CYAN)
+        
+        # Tags de risco para estilizar
+        self.tree.tag_configure('risco_alto', foreground=RED)
+        self.tree.tag_configure('risco_medio', foreground=ORANGE)
+        self.tree.tag_configure('risco_baixo', foreground=GREEN)
+
 
     # ===================================================================
     # UPLOAD
@@ -131,11 +177,11 @@ class DashboardView(ctk.CTkFrame):
     # TABELA
     # ===================================================================
     def render_data(self, data_list):
-        for widget in self.table_frame.winfo_children():
-            widget.destroy()
-
+        # Limpar a tabela
+        self.tree.delete(*self.tree.get_children())
+        self.tree["columns"] = ()
+        
         if not data_list:
-            ctk.CTkLabel(self.table_frame, text="Sem dados carregados.", text_color=TEXT_MUTED, font=("Segoe UI", 13)).pack(pady=40)
             return
 
         available_keys = list(data_list[0].keys())
@@ -146,48 +192,55 @@ class DashboardView(ctk.CTkFrame):
                 keys_to_show.remove(k)
                 keys_to_show.append(k)
 
-        # Cabeçalho
-        for j, key in enumerate(keys_to_show):
+        # Configurar colunas
+        self.tree["columns"] = keys_to_show
+        self.tree["show"] = "headings"  # Oculta a primeira coluna vazia padrão
+
+        for key in keys_to_show:
             header_text = str(key).replace('_', ' ').upper()
             if key == 'is_anomalia':
                 header_text = "ANOMALIA"
             elif key == 'grau_risco':
                 header_text = "INSIGHT"
+            
+            self.tree.heading(key, text=header_text, anchor="w")
+            self.tree.column(key, width=150, anchor="w")
 
-            lbl = ctk.CTkLabel(self.table_frame, text=header_text, font=("Segoe UI Semibold", 11), text_color=BLUE)
-            lbl.grid(row=0, column=j, padx=14, pady=(8, 4), sticky="w")
-
-        # Linha separadora visual
-        sep = ctk.CTkFrame(self.table_frame, fg_color=BORDER, height=1)
-        sep.grid(row=1, column=0, columnspan=len(keys_to_show), sticky="ew", padx=8, pady=2)
+        # Configurar largura menor para INSIGHT e ANOMALIA
+        if 'is_anomalia' in keys_to_show:
+            self.tree.column('is_anomalia', width=120)
+        if 'grau_risco' in keys_to_show:
+            self.tree.column('grau_risco', width=120)
 
         # Dados
-        for i, row in enumerate(data_list[:250]):
-            row_bg = BG_CARD if i % 2 == 0 else "transparent"
-            for j, key in enumerate(keys_to_show):
+        for i, row in enumerate(data_list):
+            item_values = []
+            row_tags = []
+            
+            val_risco = row.get('grau_risco', "")
+            val_anomalia = row.get('is_anomalia', False)
+
+            for key in keys_to_show:
                 val = row.get(key, "")
-                color = TEXT_WHITE
+                
+                if key == 'is_anomalia':
+                    val = "⚠ Suspeito" if val else "Normal"
+                
+                item_values.append(str(val))
 
-                if key == 'grau_risco':
-                    if val == "ALTO":
-                        color = RED
-                    elif val == "MEDIO":
-                        color = ORANGE
-                    elif val == "BAIXO":
-                        color = GREEN
-                elif key == 'is_anomalia':
-                    if val:
-                        val = "⚠ Suspeito"
-                        color = RED
-                    else:
-                        val = "Normal"
-                        color = CYAN
+            # Definir a tag principal da linha (dando prioridade para risco/anomalia)
+            if val_anomalia:
+                row_tags.append('anomalyp')
+            elif val_risco == "ALTO":
+                row_tags.append('risco_alto')
+            elif val_risco == "MEDIO":
+                row_tags.append('risco_medio')
+            elif val_risco == "BAIXO":
+                row_tags.append('risco_baixo')
+            else:
+                row_tags.append('normalp')
 
-                cell = ctk.CTkLabel(self.table_frame, text=str(val)[:28], text_color=color, font=("Segoe UI", 12))
-                cell.grid(row=i + 2, column=j, padx=14, pady=3, sticky="w")
-
-        if len(data_list) > 250:
-            ctk.CTkLabel(self.table_frame, text=f"... + {len(data_list) - 250} registros", text_color=TEXT_MUTED, font=("Segoe UI", 12)).grid(row=253, column=0, pady=10)
+            self.tree.insert("", "end", iid=str(i), values=item_values, tags=tuple(row_tags))
 
     # ===================================================================
     # FILTRO

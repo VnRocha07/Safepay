@@ -144,6 +144,15 @@ class ChartsView(ctk.CTkFrame):
         except (ValueError, TypeError):
             return 0.0
 
+    @staticmethod
+    def _format_currency(v, _=None):
+        if v >= 1_000_000:
+            return f"R${v/1_000_000:.1f}M".replace('.0M', 'M')
+        elif v >= 1_000:
+            return f"R${v/1000:.0f}k"
+        else:
+            return f"R${v:.0f}"
+
     def _make_card(self, parent, col, colspan=1):
         """Cria um frame de card escuro e posiciona via grid."""
         card = ctk.CTkFrame(parent, fg_color=BG_CARD, corner_radius=10)
@@ -209,7 +218,7 @@ class ChartsView(ctk.CTkFrame):
         ax.set_xticks(list(x))
         ax.set_xticklabels([s[:10] for s in setores], fontsize=8, color=TEXT_MUTED, rotation=25, ha="right")
         ax.tick_params(axis="y", colors=TEXT_MUTED, labelsize=8)
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"R${v/1000:.0f}k" if v >= 1000 else f"R${v:.0f}"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(self._format_currency))
         ax.spines[:].set_visible(False)
         ax.grid(axis="y", color="#21262d", linewidth=0.5)
         ax.set_title("Gastos por Setor", color=TEXT_WHITE, fontsize=13, fontweight="semibold", pad=12)
@@ -243,7 +252,7 @@ class ChartsView(ctk.CTkFrame):
         ax.barh(labels, values, color=colors, edgecolor=BG_DARK, linewidth=0.5, height=0.65)
         ax.tick_params(axis="y", colors=TEXT_MUTED, labelsize=7)
         ax.tick_params(axis="x", colors=TEXT_MUTED, labelsize=8)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"R${v/1000:.0f}k" if v >= 1000 else f"R${v:.0f}"))
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(self._format_currency))
         ax.spines[:].set_visible(False)
         ax.grid(axis="x", color="#21262d", linewidth=0.5)
         ax.set_title("Top 10 Maiores Gastos", color=TEXT_WHITE, fontsize=13, fontweight="semibold", pad=12)
@@ -304,7 +313,7 @@ class ChartsView(ctk.CTkFrame):
         ax.set_xticks(x_arr)
         ax.set_xticklabels([s[:12] for s in setores], fontsize=9, color=TEXT_MUTED)
         ax.tick_params(axis="y", colors=TEXT_MUTED, labelsize=8)
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"R${v/1000:.0f}k" if v >= 1000 else f"R${v:.0f}"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(self._format_currency))
         ax.spines[:].set_visible(False)
         ax.grid(axis="y", color="#21262d", linewidth=0.5)
         ax.set_title("Orçamento vs Gasto Real por Setor", color=TEXT_WHITE, fontsize=14, fontweight="semibold", pad=14)
